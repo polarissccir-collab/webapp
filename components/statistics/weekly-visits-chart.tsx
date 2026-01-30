@@ -1,6 +1,6 @@
 "use client"
 
-import { Line, LineChart, XAxis, YAxis, CartesianGrid, ResponsiveContainer, Tooltip, Legend } from "recharts"
+import { XAxis, YAxis, CartesianGrid, ResponsiveContainer, Tooltip, Legend, Area, AreaChart } from "recharts"
 import { useLanguage } from "@/contexts/language-context"
 
 export function WeeklyVisitsChart() {
@@ -17,41 +17,66 @@ export function WeeklyVisitsChart() {
   ]
 
   return (
-    <div className="h-[300px] w-full">
+    <div className="h-[320px] w-full">
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" />
-          <XAxis dataKey="day" stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
-          <YAxis stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} />
+        <AreaChart data={data} margin={{ top: 10, right: 30, left: 0, bottom: 10 }}>
+          <defs>
+            <linearGradient id="colorVisits" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor="var(--chart-1)" stopOpacity={0.3} />
+              <stop offset="95%" stopColor="var(--chart-1)" stopOpacity={0} />
+            </linearGradient>
+            <linearGradient id="colorUnique" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="5%" stopColor="var(--chart-2)" stopOpacity={0.3} />
+              <stop offset="95%" stopColor="var(--chart-2)" stopOpacity={0} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+          <XAxis
+            dataKey="day"
+            stroke="var(--muted-foreground)"
+            fontSize={12}
+            tickLine={false}
+            axisLine={false}
+            dy={10}
+          />
+          <YAxis stroke="var(--muted-foreground)" fontSize={12} tickLine={false} axisLine={false} dx={-10} />
           <Tooltip
             contentStyle={{
               backgroundColor: "var(--card)",
               border: "1px solid var(--border)",
-              borderRadius: "8px",
+              borderRadius: "12px",
               color: "var(--foreground)",
+              boxShadow: "0 10px 40px rgba(0,0,0,0.3)",
             }}
-            labelStyle={{ color: "var(--foreground)" }}
+            labelStyle={{ color: "var(--foreground)", fontWeight: "bold", marginBottom: "8px" }}
           />
-          <Legend />
-          <Line
+          <Legend
+            wrapperStyle={{ paddingTop: "20px" }}
+            formatter={(value) => <span style={{ color: "var(--foreground)" }}>{value}</span>}
+          />
+          <Area
             type="monotone"
             dataKey="visits"
             name={language === "fa" ? "بازدید کل" : "Total Visits"}
             stroke="var(--chart-1)"
-            strokeWidth={2}
-            dot={{ fill: "var(--chart-1)", r: 4 }}
-            activeDot={{ r: 6 }}
+            strokeWidth={3}
+            fillOpacity={1}
+            fill="url(#colorVisits)"
+            dot={{ fill: "var(--chart-1)", strokeWidth: 2, r: 4 }}
+            activeDot={{ r: 6, strokeWidth: 0 }}
           />
-          <Line
+          <Area
             type="monotone"
             dataKey="unique"
             name={language === "fa" ? "بازدید یکتا" : "Unique Visits"}
             stroke="var(--chart-2)"
-            strokeWidth={2}
-            dot={{ fill: "var(--chart-2)", r: 4 }}
-            activeDot={{ r: 6 }}
+            strokeWidth={3}
+            fillOpacity={1}
+            fill="url(#colorUnique)"
+            dot={{ fill: "var(--chart-2)", strokeWidth: 2, r: 4 }}
+            activeDot={{ r: 6, strokeWidth: 0 }}
           />
-        </LineChart>
+        </AreaChart>
       </ResponsiveContainer>
     </div>
   )

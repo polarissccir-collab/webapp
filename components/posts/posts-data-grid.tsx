@@ -13,6 +13,8 @@ import {
   FileSpreadsheet,
   ChevronLeft,
   ChevronRight,
+  Loader2,
+  Inbox,
 } from "lucide-react"
 import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
@@ -24,6 +26,7 @@ import { CommentsModal } from "./comments-modal"
 import { EditPostModal } from "./edit-post-modal"
 import { DeletePostModal } from "./delete-post-modal"
 import { cn } from "@/lib/utils"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 
 const ITEMS_PER_PAGE = 10
 
@@ -31,8 +34,8 @@ type SortDirection = "asc" | "desc" | null
 type SortKey = "title" | "body" | null
 
 export function PostsDataGrid() {
-  const { t } = useLanguage()
-  const { data: posts = [], mutate } = useSWR("posts", getPosts)
+  const { t, dir } = useLanguage()
+  const { data: posts = [], isLoading, mutate } = useSWR("posts", getPosts)
 
   // State
   const [search, setSearch] = useState("")
@@ -45,10 +48,10 @@ export function PostsDataGrid() {
     body: "",
   })
   const [columnWidths, setColumnWidths] = useState({
-    row: 60,
-    title: 200,
-    body: 300,
-    actions: 200,
+    row: 70,
+    title: 220,
+    body: 320,
+    actions: 180,
   })
 
   // Modals
@@ -166,7 +169,7 @@ export function PostsDataGrid() {
     link.href = encodeURI(csvContent)
     link.download = "posts.csv"
     link.click()
-    toast.success("Exported to CSV")
+    toast.success(t("exportSuccess"))
   }
 
   const handleColumnResize = (column: string, delta: number) => {
@@ -184,14 +187,17 @@ export function PostsDataGrid() {
 
   const ResizeHandle = ({ column }: { column: string }) => (
     <div
-      className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 group-hover:bg-border"
+      className={cn(
+        "absolute top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary/50 group-hover:bg-border transition-colors",
+        dir === "rtl" ? "left-0" : "right-0",
+      )}
       onMouseDown={(e) => {
         e.preventDefault()
         const startX = e.clientX
         const startWidth = columnWidths[column as keyof typeof columnWidths]
 
         const handleMouseMove = (e: MouseEvent) => {
-          const delta = e.clientX - startX
+          const delta = dir === "rtl" ? startX - e.clientX : e.clientX - startX
           handleColumnResize(column, delta)
         }
 
@@ -206,197 +212,248 @@ export function PostsDataGrid() {
     />
   )
 
-  return (
-    <div className="space-y-4">
-      {/* Toolbar */}
-      <div className="flex items-center justify-between gap-4">
-        <div className="relative flex-1 max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder={t("search")}
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value)
-              setCurrentPage(1)
-            }}
-            className="pl-9"
-          />
-        </div>
-        <Button variant="outline" onClick={handleExportExcel} className="gap-2 bg-transparent">
-          <FileSpreadsheet className="h-4 w-4" />
-          {t("exportExcel")}
-        </Button>
+  if (isLoading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-4">
+        <Loader2 className="h-10 w-10 animate-spin text-primary" />
+        <p className="text-muted-foreground">{t("loading")}</p>
       </div>
+    )
+  }
 
-      {/* DataGrid */}
-      <div className="border border-border rounded-lg overflow-hidden bg-card">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              {/* Header Row */}
-              <tr className="bg-muted/50 border-b border-border">
-                <th className="p-3 text-left" style={{ width: 40 }}>
-                  <Checkbox
-                    checked={paginatedPosts.length > 0 && paginatedPosts.every((p) => selectedRows.has(p.id))}
-                    onCheckedChange={handleSelectAll}
-                  />
-                </th>
-                <th className="p-3 text-left group relative" style={{ width: columnWidths.row }}>
-                  <span className="text-sm font-semibold text-foreground">{t("row")}</span>
-                  <ResizeHandle column="row" />
-                </th>
-                <th className="p-3 text-left group relative" style={{ width: columnWidths.title }}>
-                  <button
-                    onClick={() => handleSort("title")}
-                    className="flex items-center gap-1 text-sm font-semibold text-foreground hover:text-primary transition-colors"
-                  >
-                    {t("title")}
-                    <SortIcon column="title" />
-                  </button>
-                  <ResizeHandle column="title" />
-                </th>
-                <th className="p-3 text-left group relative" style={{ width: columnWidths.body }}>
-                  <button
-                    onClick={() => handleSort("body")}
-                    className="flex items-center gap-1 text-sm font-semibold text-foreground hover:text-primary transition-colors"
-                  >
-                    {t("body")}
-                    <SortIcon column="body" />
-                  </button>
-                  <ResizeHandle column="body" />
-                </th>
-                <th className="p-3 text-left group relative" style={{ width: columnWidths.actions }}>
-                  <span className="text-sm font-semibold text-foreground">{t("actions")}</span>
-                  <ResizeHandle column="actions" />
-                </th>
-              </tr>
-              {/* Filter Row */}
-              <tr className="bg-muted/30 border-b border-border">
-                <th className="p-2" />
-                <th className="p-2" />
-                <th className="p-2">
-                  <Input
-                    placeholder={`${t("title")}...`}
-                    value={columnFilters.title}
-                    onChange={(e) => {
-                      setColumnFilters((prev) => ({ ...prev, title: e.target.value }))
-                      setCurrentPage(1)
-                    }}
-                    className="h-8 text-xs"
-                  />
-                </th>
-                <th className="p-2">
-                  <Input
-                    placeholder={`${t("body")}...`}
-                    value={columnFilters.body}
-                    onChange={(e) => {
-                      setColumnFilters((prev) => ({ ...prev, body: e.target.value }))
-                      setCurrentPage(1)
-                    }}
-                    className="h-8 text-xs"
-                  />
-                </th>
-                <th className="p-2" />
-              </tr>
-            </thead>
-            <tbody>
-              {paginatedPosts.map((post, index) => (
-                <tr
-                  key={post.id}
-                  className={cn(
-                    "border-b border-border last:border-0 hover:bg-muted/30 transition-colors",
-                    selectedRows.has(post.id) && "bg-primary/5",
-                  )}
-                >
-                  <td className="p-3">
-                    <Checkbox
-                      checked={selectedRows.has(post.id)}
-                      onCheckedChange={(checked) => handleSelectRow(post.id, checked as boolean)}
-                    />
-                  </td>
-                  <td className="p-3 text-sm text-muted-foreground">
-                    {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
-                  </td>
-                  <td className="p-3">
-                    <span className="text-sm text-foreground line-clamp-2">{post.title}</span>
-                  </td>
-                  <td className="p-3">
-                    <span className="text-sm text-muted-foreground line-clamp-2">{post.body}</span>
-                  </td>
-                  <td className="p-3">
-                    <div className="flex items-center gap-1">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-primary hover:text-primary hover:bg-primary/10"
-                        onClick={() => setCommentsPost(post)}
-                        title={t("viewComments")}
-                      >
-                        <MessageSquare className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-chart-2 hover:text-chart-2 hover:bg-chart-2/10"
-                        onClick={() => setEditPost(post)}
-                        title={t("edit")}
-                      >
-                        <Pencil className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                        onClick={() => setDeletePostData(post)}
-                        title={t("delete")}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+  return (
+    <TooltipProvider>
+      <div className="space-y-4 animate-fadeIn">
+        {/* Toolbar */}
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+          <div className="relative flex-1 max-w-md">
+            <Search
+              className={cn(
+                "absolute top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground",
+                dir === "rtl" ? "right-3" : "left-3",
+              )}
+            />
+            <Input
+              placeholder={t("search")}
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value)
+                setCurrentPage(1)
+              }}
+              className={cn("h-10 bg-muted/50 border-0 rounded-xl", dir === "rtl" ? "pr-10" : "pl-10")}
+            />
+          </div>
+          <Button
+            variant="outline"
+            onClick={handleExportExcel}
+            className="gap-2 bg-transparent rounded-xl h-10 hover:bg-accent interactive"
+          >
+            <FileSpreadsheet className="h-4 w-4" />
+            {t("exportExcel")}
+          </Button>
         </div>
 
-        {/* Pagination */}
-        <div className="flex items-center justify-between px-4 py-3 border-t border-border bg-muted/30">
-          <div className="text-sm text-muted-foreground">
-            {selectedRows.size > 0 && <span>{selectedRows.size} selected</span>}
+        {/* DataGrid */}
+        <div className="border border-border rounded-2xl overflow-hidden bg-card shadow-xl">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                {/* Header Row */}
+                <tr className="bg-muted/50 border-b border-border">
+                  <th className="p-4" style={{ width: 50 }}>
+                    <Checkbox
+                      checked={paginatedPosts.length > 0 && paginatedPosts.every((p) => selectedRows.has(p.id))}
+                      onCheckedChange={handleSelectAll}
+                      className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
+                    />
+                  </th>
+                  <th className="p-4 group relative" style={{ width: columnWidths.row }}>
+                    <span className="text-sm font-semibold text-foreground">{t("row")}</span>
+                    <ResizeHandle column="row" />
+                  </th>
+                  <th className="p-4 group relative" style={{ width: columnWidths.title }}>
+                    <button
+                      onClick={() => handleSort("title")}
+                      className="flex items-center gap-2 text-sm font-semibold text-foreground hover:text-primary transition-colors"
+                    >
+                      {t("title")}
+                      <SortIcon column="title" />
+                    </button>
+                    <ResizeHandle column="title" />
+                  </th>
+                  <th className="p-4 group relative" style={{ width: columnWidths.body }}>
+                    <button
+                      onClick={() => handleSort("body")}
+                      className="flex items-center gap-2 text-sm font-semibold text-foreground hover:text-primary transition-colors"
+                    >
+                      {t("body")}
+                      <SortIcon column="body" />
+                    </button>
+                    <ResizeHandle column="body" />
+                  </th>
+                  <th className="p-4 group relative" style={{ width: columnWidths.actions }}>
+                    <span className="text-sm font-semibold text-foreground">{t("actions")}</span>
+                    <ResizeHandle column="actions" />
+                  </th>
+                </tr>
+                {/* Filter Row */}
+                <tr className="bg-muted/30 border-b border-border">
+                  <th className="p-2" />
+                  <th className="p-2" />
+                  <th className="p-2">
+                    <Input
+                      placeholder={`${t("title")}...`}
+                      value={columnFilters.title}
+                      onChange={(e) => {
+                        setColumnFilters((prev) => ({ ...prev, title: e.target.value }))
+                        setCurrentPage(1)
+                      }}
+                      className="h-8 text-xs bg-background/50 border-border rounded-lg"
+                    />
+                  </th>
+                  <th className="p-2">
+                    <Input
+                      placeholder={`${t("body")}...`}
+                      value={columnFilters.body}
+                      onChange={(e) => {
+                        setColumnFilters((prev) => ({ ...prev, body: e.target.value }))
+                        setCurrentPage(1)
+                      }}
+                      className="h-8 text-xs bg-background/50 border-border rounded-lg"
+                    />
+                  </th>
+                  <th className="p-2" />
+                </tr>
+              </thead>
+              <tbody className="stagger-children">
+                {paginatedPosts.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-16">
+                      <div className="flex flex-col items-center justify-center gap-3 text-muted-foreground">
+                        <Inbox className="h-12 w-12" />
+                        <p className="text-lg font-medium">{t("noResults")}</p>
+                      </div>
+                    </td>
+                  </tr>
+                ) : (
+                  paginatedPosts.map((post, index) => (
+                    <tr
+                      key={post.id}
+                      className={cn(
+                        "border-b border-border last:border-0 hover:bg-muted/30 transition-all duration-200",
+                        selectedRows.has(post.id) && "bg-primary/5 hover:bg-primary/10",
+                      )}
+                    >
+                      <td className="p-4">
+                        <Checkbox
+                          checked={selectedRows.has(post.id)}
+                          onCheckedChange={(checked) => handleSelectRow(post.id, checked as boolean)}
+                          className="data-[state=checked]:bg-primary data-[state=checked]:border-primary"
+                        />
+                      </td>
+                      <td className="p-4">
+                        <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-muted text-sm font-medium text-muted-foreground">
+                          {(currentPage - 1) * ITEMS_PER_PAGE + index + 1}
+                        </span>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-foreground font-medium line-clamp-2">{post.title}</span>
+                      </td>
+                      <td className="p-4">
+                        <span className="text-sm text-muted-foreground line-clamp-2">{post.body}</span>
+                      </td>
+                      <td className="p-4">
+                        <div className="flex items-center gap-1">
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-9 w-9 rounded-xl text-primary hover:text-primary hover:bg-primary/10"
+                                onClick={() => setCommentsPost(post)}
+                              >
+                                <MessageSquare className="h-4 w-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>{t("viewComments")}</TooltipContent>
+                          </Tooltip>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-9 w-9 rounded-xl text-chart-2 hover:text-chart-2 hover:bg-chart-2/10"
+                                onClick={() => setEditPost(post)}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>{t("edit")}</TooltipContent>
+                          </Tooltip>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                className="h-9 w-9 rounded-xl text-destructive hover:text-destructive hover:bg-destructive/10"
+                                onClick={() => setDeletePostData(post)}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>{t("delete")}</TooltipContent>
+                          </Tooltip>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-muted-foreground">
-              Page {currentPage} of {totalPages}
-            </span>
-            <div className="flex items-center gap-1">
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-8 w-8 bg-transparent"
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-              <Button
-                variant="outline"
-                size="icon"
-                className="h-8 w-8 bg-transparent"
-                onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-              >
-                <ChevronRight className="h-4 w-4" />
-              </Button>
+
+          {/* Pagination */}
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4 px-4 py-4 border-t border-border bg-muted/30">
+            <div className="text-sm text-muted-foreground">
+              {selectedRows.size > 0 && (
+                <span className="font-medium">
+                  {selectedRows.size} {t("selected")}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-4">
+              <span className="text-sm text-muted-foreground">
+                {t("page")} {currentPage} {t("of")} {totalPages || 1}
+              </span>
+              <div className="flex items-center gap-1">
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-9 w-9 rounded-xl bg-transparent"
+                  onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                  disabled={currentPage === 1}
+                >
+                  {dir === "rtl" ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+                </Button>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-9 w-9 rounded-xl bg-transparent"
+                  onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+                  disabled={currentPage === totalPages || totalPages === 0}
+                >
+                  {dir === "rtl" ? <ChevronLeft className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                </Button>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Modals */}
-      <CommentsModal post={commentsPost} onClose={() => setCommentsPost(null)} />
-      <EditPostModal post={editPost} onClose={() => setEditPost(null)} onSave={handleEditSave} />
-      <DeletePostModal post={deletePostData} onClose={() => setDeletePostData(null)} onConfirm={handleDelete} />
-    </div>
+        {/* Modals */}
+        <CommentsModal post={commentsPost} onClose={() => setCommentsPost(null)} />
+        <EditPostModal post={editPost} onClose={() => setEditPost(null)} onSave={handleEditSave} />
+        <DeletePostModal post={deletePostData} onClose={() => setDeletePostData(null)} onConfirm={handleDelete} />
+      </div>
+    </TooltipProvider>
   )
 }
